@@ -1,0 +1,23 @@
+- name: R1
+  device_type: linux
+  host: 172.20.20.2
+  username: admin
+  password: admin
+  secret: admin
+  port: 22
+
+- name: R2
+  device_type: linux
+  host: 172.20.20.3
+  username: admin
+  password: admin
+  secret: admin
+  port: 22
+
+- name: SW1
+  device_type: linux
+  host: 172.20.20.4
+  username: admin
+  password: admin
+  secret: admin
+  port: 22

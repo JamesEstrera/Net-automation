@@ -1,0 +1,808 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NetAuto | Network Dashboard</title>
+
+    <!-- Main stylesheet -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+
+    <!-- Font Awesome for modal icons -->
+    <link rel="stylesheet"
+          href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+
+    <!-- Main JavaScript -->
+    <script src="{{ url_for('static', filename='js/script.js') }}" defer></script>
+</head>
+
+<body data-devices='{{ devices | map(attribute="name") | list | tojson | safe }}'>
+
+
+<!-- =========================================
+     CLEAN HEADER WITH MAIN NAVIGATION
+========================================= -->
+
+<header class="navbar">
+
+    <!-- BRAND -->
+    <div class="brand">
+        <div class="brand-icon">⌘</div>
+
+        <div class="brand-info">
+            <div class="brand-name">Net<span>Auto.</span></div>
+            <div class="brand-subtitle">NETWORK AUTOMATION</div>
+        </div>
+    </div>
+
+    <!-- MAIN NAVIGATION -->
+    <nav class="main-tabs" aria-label="Main navigation">
+
+        <button class="main-tab active"
+                type="button"
+                data-tab="dashboard">
+            <span class="tab-icon">◈</span>
+            Dashboard
+        </button>
+
+        <button class="main-tab"
+                type="button"
+                data-tab="interfaces">
+            <span class="tab-icon">⌁</span>
+            Interface Monitoring
+        </button>
+
+        <button class="main-tab"
+                type="button"
+                data-tab="operations">
+            <span class="tab-icon">⚙</span>
+            Network Operations
+        </button>
+
+    </nav>
+
+    <!-- HEADER STATUS -->
+    <div class="header-status">
+        <span class="status-indicator"></span>
+        <span>LAB ENVIRONMENT</span>
+    </div>
+
+</header>
+
+<!-- =====================================================
+     MAIN CONTENT
+===================================================== -->
+
+<main class="container">
+
+    <!-- =================================================
+         TAB 01: DASHBOARD
+    ================================================== -->
+
+    <div class="tab-panel active" id="dashboard-panel">
+
+        <!-- STATISTICS -->
+
+        <section class="stats-grid">
+
+            <div class="stat-card">
+                <div class="stat-top">
+                    <span class="stat-caption">TOTAL DEVICES</span>
+                    <span class="stat-icon">▣</span>
+                </div>
+
+                <div class="stat-value" id="stat-devices">0</div>
+
+                <div class="stat-foot">
+                    Configured network devices
+                </div>
+            </div>
+
+            <div class="stat-card green">
+                <div class="stat-top">
+                    <span class="stat-caption">INTERFACES UP</span>
+                    <span class="stat-icon">↗</span>
+                </div>
+
+                <div class="stat-value" id="stat-up">--</div>
+
+                <div class="stat-foot">
+                    Operational interfaces
+                </div>
+            </div>
+
+            <div class="stat-card red">
+                <div class="stat-top">
+                    <span class="stat-caption">INTERFACES DOWN</span>
+                    <span class="stat-icon">↘</span>
+                </div>
+
+                <div class="stat-value" id="stat-down">--</div>
+
+                <div class="stat-foot">
+                    Non-operational interfaces
+                </div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-top">
+                    <span class="stat-caption">SELECTED DEVICES</span>
+                    <span class="stat-icon">⌁</span>
+                </div>
+
+                <div class="stat-value" id="stat-selected">0</div>
+
+                <div class="stat-foot">
+                    Current operation targets
+                </div>
+            </div>
+
+        </section>
+
+        <!-- DEVICE MONITORING -->
+
+        <section class="card router-monitoring">
+
+            <div class="card-header">
+
+                <div class="card-heading">
+                    <div class="card-icon">◈</div>
+
+                    <div>
+                        <h3>Device Monitoring</h3>
+
+                        <p>
+                            Live device health, resource utilization,
+                            and network addresses.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="monitoring-refresh">
+
+                    <span class="refresh-indicator"></span>
+
+                    <span class="monitoring-header-right"
+                          id="router-last-update">
+                        Connecting...
+                    </span>
+
+                    <button type="button"
+                            id="router-refresh-button"
+                            onclick="refreshRouterMonitoring()">
+                        ↻ Refresh
+                    </button>
+
+                </div>
+
+            </div>
+
+            <div class="router-grid" id="router-monitoring-results">
+
+                <div class="router-empty">
+                    Retrieving device monitoring information...
+                </div>
+
+            </div>
+
+            <p class="monitoring-note">
+                CPU and memory values are retrieved from Docker container statistics.
+                Device status represents the container's running state.
+                Monitoring refreshes automatically every five seconds.
+            </p>
+
+        </section>
+
+    </div>
+
+    <!-- =================================================
+         TAB 02: INTERFACE MONITORING
+    ================================================== -->
+
+    <div class="tab-panel" id="interfaces-panel">
+
+        <!-- DEVICE SELECTION -->
+
+        <section class="card">
+
+            <div class="card-header">
+
+                <div class="card-heading">
+                    <div class="card-icon">▣</div>
+
+                    <div>
+                        <h3>Device Selection</h3>
+
+                        <p>
+                            Choose which devices will receive your operations.
+                        </p>
+                    </div>
+                </div>
+
+                <span class="selected-count" id="device-count">
+                    0 selected
+                </span>
+
+            </div>
+
+            <div class="device-layout">
+
+                <p class="device-info">
+                    Select one or more network devices.<br>
+                    Your selection applies to all operations below.
+                </p>
+
+                <div id="devs"></div>
+
+            </div>
+
+        </section>
+
+        <!-- BULK INTERFACE CONFIGURATION -->
+
+        <section class="card bulk-section">
+
+            <div class="card-header">
+
+                <div class="card-heading">
+                    <div class="card-icon">⌁</div>
+
+                    <div>
+                        <h3>Bulk Interface Configuration</h3>
+
+                        <p>
+                            Configure multiple interfaces across multiple devices
+                            in one operation.
+                        </p>
+                    </div>
+                </div>
+
+                <span class="selected-count" id="bulk-device-count">
+                    0 devices
+                </span>
+
+            </div>
+
+            <div class="bulk-top-actions">
+
+                <button type="button"
+                        class="btn btn-secondary"
+                        onclick="addBulkDevice()">
+                    + Add Device
+                </button>
+
+            </div>
+
+            <div class="bulk-device-list"
+                 id="bulk-device-list"
+                 style="margin-top:15px">
+
+                <div class="bulk-empty" id="bulk-empty">
+                    No devices added yet.<br>
+                    Click <strong>+ Add Device</strong> to start configuring interfaces.
+                </div>
+
+            </div>
+
+            <div class="bulk-summary">
+
+                <span class="bulk-summary-item"
+                      id="bulk-total-devices">
+                    0 DEVICES
+                </span>
+
+                <span class="bulk-summary-item"
+                      id="bulk-total-interfaces">
+                    0 INTERFACES
+                </span>
+
+            </div>
+
+            <div class="bulk-execute">
+
+                <div class="bulk-execute-info">
+                    All configurations will be submitted together.
+                    Each interface will be processed independently.
+                </div>
+
+                <button type="button"
+                        class="btn"
+                        id="bulk-execute-button"
+                        onclick="executeBulkConfiguration()">
+                    ⇧ Execute All Configurations
+                </button>
+
+            </div>
+
+        </section>
+
+        <!-- INTERFACE MONITORING -->
+
+        <section class="card monitoring-card">
+
+            <div class="card-header">
+
+                <div class="card-heading">
+                    <div class="card-icon">⌘</div>
+
+                    <div>
+                        <h3>Interface Monitoring</h3>
+
+                        <p>
+                            Monitor administrative and operational
+                            states across your network devices.
+                        </p>
+                    </div>
+                </div>
+
+                <span class="monitoring-header-right">
+                    LIVE INTERFACE STATUS
+                </span>
+
+            </div>
+
+            <div id="interface-results">
+
+                <div class="monitoring-empty">
+                    Select devices and click Show Interfaces
+                    to retrieve interface information.
+                </div>
+
+            </div>
+
+            <p class="monitoring-note">
+                Administrative state indicates whether an interface
+                is enabled. Operational state indicates whether
+                the interface is currently functioning.
+            </p>
+
+        </section>
+
+    </div>
+
+    <!-- =================================================
+         TAB 03: NETWORK OPERATIONS
+    ================================================== -->
+
+    <div class="tab-panel" id="operations-panel">
+
+        <!-- NETWORK OPERATIONS -->
+
+        <section class="operations-section">
+
+            <div class="operations-heading">
+
+                <div class="eyebrow">
+                    CONFIGURATION MANAGEMENT
+                </div>
+
+                <h2>Network Operations</h2>
+
+                <p>
+                    Manage your network configurations using the available tools.
+                </p>
+
+            </div>
+
+            <div class="operations-grid">
+
+                <!-- CREATE -->
+
+                <div class="operation-card create">
+
+                    <div class="operation-card-header">
+                        <div class="card-icon">＋</div>
+
+                        <div>
+                            <h3>Create Configuration</h3>
+                            <p>Add new network configurations.</p>
+                        </div>
+                    </div>
+
+                    <div class="form-subheading">
+                        Loopback Interface
+                    </div>
+
+                    <div class="form-group">
+                        <label class="field-label">Loopback ID</label>
+                        <input id="lb_id" value="99">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="field-label">IP Address / Prefix</label>
+                        <input id="lb_ip" value="10.99.99.99/32">
+                    </div>
+
+                    <button class="btn btn-full"
+                            onclick="run('create_loopback',{id:val('lb_id'),ip:val('lb_ip')})">
+                        Create Loopback
+                    </button>
+
+                    <hr class="form-divider">
+
+                    <div class="form-subheading">
+                        Static Route
+                    </div>
+
+                    <div class="form-group">
+                        <label class="field-label">Destination Network</label>
+                        <input id="route_net" value="192.168.10.0/24">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="field-label">Next Hop</label>
+                        <input id="route_hop" value="blackhole">
+                    </div>
+
+                    <button class="btn btn-full"
+                            onclick="run('create_route',{net:val('route_net'),hop:val('route_hop')})">
+                        Create Static Route
+                    </button>
+
+                    <hr class="form-divider">
+
+                    <div class="form-subheading">
+                        OSPF Network
+                    </div>
+
+                    <div class="form-group">
+                        <label class="field-label">Network</label>
+                        <input id="ospf_net" value="10.0.0.0/24">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="field-label">Area</label>
+                        <input id="ospf_area" value="0">
+                    </div>
+
+                    <button class="btn btn-full"
+                            onclick="run('create_ospf_network',{net:val('ospf_net'),area:val('ospf_area')})">
+                        Create OSPF Network
+                    </button>
+
+                </div>
+
+                <!-- UPDATE -->
+
+                <div class="operation-card update">
+
+                    <div class="operation-card-header">
+                        <div class="card-icon">⚙</div>
+
+                        <div>
+                            <h3>Update Configuration</h3>
+                            <p>Modify existing interface settings.</p>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="field-label">Interface Name</label>
+                        <input id="u_if" value="Loopback99">
+                    </div>
+
+                    <hr class="form-divider">
+
+                    <div class="form-subheading">
+                        Update Description
+                    </div>
+
+                    <div class="form-group">
+                        <label class="field-label">New Description</label>
+                        <input id="u_desc" value="web-ui-change">
+                    </div>
+
+                    <button class="btn btn-full"
+                            onclick="run('update_desc',{iface:val('u_if'),desc:val('u_desc')})">
+                        Apply Description
+                    </button>
+
+                    <hr class="form-divider">
+
+                    <div class="form-subheading">
+                        Update Administrative State
+                    </div>
+
+                    <div class="form-group">
+                        <label class="field-label">Interface State</label>
+
+                        <select id="u_state">
+                            <option value="up">UP — Enable interface</option>
+                            <option value="down">DOWN — Disable interface</option>
+                        </select>
+                    </div>
+
+                    <button class="btn btn-full"
+                            onclick="run('update_state',{iface:val('u_if'),state:val('u_state')})">
+                        Apply Interface State
+                    </button>
+
+                    <p class="monitoring-note">
+                        Administrative state controls whether the interface
+                        is enabled. Operational state is monitored separately.
+                    </p>
+
+                    <hr class="form-divider">
+
+                    <div class="form-subheading">
+                        Update IP Address
+                    </div>
+
+                    <div class="form-group">
+                        <label class="field-label">New IP Address / Prefix</label>
+                        <input id="u_ip" value="10.99.99.100/24">
+                    </div>
+
+                    <button class="btn btn-full"
+                            onclick="run('update_ip',{iface:val('u_if'),ip:val('u_ip')})">
+                        Apply IP Address
+                    </button>
+
+                </div>
+
+                <!-- DELETE -->
+
+                <div class="operation-card delete">
+
+                    <div class="operation-card-header">
+                        <div class="card-icon">−</div>
+
+                        <div>
+                            <h3>Delete Configuration</h3>
+                            <p>Remove existing network configurations.</p>
+                        </div>
+                    </div>
+
+                    <div class="form-subheading">
+                        Delete Loopback
+                    </div>
+
+                    <div class="form-group">
+                        <label class="field-label">Loopback ID</label>
+                        <input id="d_id" value="99">
+                    </div>
+
+                    <button class="btn btn-danger btn-full"
+                            onclick="confirmAndRun('delete_loopback',{id:val('d_id')},'Delete this loopback interface?')">
+                        Delete Loopback
+                    </button>
+
+                    <hr class="form-divider">
+
+                    <div class="form-subheading">
+                        Delete Static Route
+                    </div>
+
+                    <div class="form-group">
+                        <label class="field-label">Destination Network</label>
+                        <input id="delete_route_net" value="192.168.10.0/24">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="field-label">Next Hop</label>
+                        <input id="delete_route_hop" value="blackhole">
+                    </div>
+
+                    <button class="btn btn-danger btn-full"
+                            onclick="confirmAndRun('delete_route',{net:val('delete_route_net'),hop:val('delete_route_hop')},'Delete this static route?')">
+                        Delete Static Route
+                    </button>
+
+                    <hr class="form-divider">
+
+                    <div class="form-subheading">
+                        Delete OSPF Network
+                    </div>
+
+                    <div class="form-group">
+                        <label class="field-label">Network</label>
+                        <input id="delete_ospf_net" value="10.0.0.0/24">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="field-label">Area</label>
+                        <input id="delete_ospf_area" value="0">
+                    </div>
+
+                    <button class="btn btn-danger btn-full"
+                            onclick="confirmAndRun('delete_ospf_network',{net:val('delete_ospf_net'),area:val('delete_ospf_area')},'Delete this OSPF network statement?')">
+                        Delete OSPF Network
+                    </button>
+
+                </div>
+
+                <!-- NETWORK INSPECTION -->
+
+                <div class="operation-card inspect">
+
+                    <div class="operation-card-header">
+                        <div class="card-icon">⌕</div>
+
+                        <div>
+                            <h3>Network Inspection</h3>
+                            <p>Inspect device information and configuration.</p>
+                        </div>
+                    </div>
+
+                    <div class="inspect-actions">
+
+                        <button class="inspect-action"
+                                onclick="run('read_interfaces')">
+                            <span>
+                                <strong>Show Interfaces</strong>
+                                <small>
+                                    View administrative and operational states
+                                </small>
+                            </span>
+
+                            <span>→</span>
+                        </button>
+
+                        <button class="inspect-action"
+                                onclick="run('read_routes')">
+                            <span>
+                                <strong>Show Routing Table</strong>
+                                <small>
+                                    Inspect available routes and next hops
+                                </small>
+                            </span>
+
+                            <span>→</span>
+                        </button>
+
+                        <button class="inspect-action"
+                                onclick="run('backup')">
+                            <span>
+                                <strong>Backup Configuration</strong>
+                                <small>
+                                    Save device configuration files
+                                </small>
+                            </span>
+
+                            <span>→</span>
+                        </button>
+
+                    </div>
+
+                    <div class="monitoring-note">
+                        Select your target devices in the Interface Monitoring
+                        tab before executing an inspection operation.
+                    </div>
+
+                </div>
+
+            </div>
+
+        </section>
+
+        <!-- EXECUTION RESULTS -->
+
+        <section class="card results-section">
+
+            <div class="card-header">
+
+                <div class="card-heading">
+                    <div class="card-icon">▤</div>
+
+                    <div>
+                        <h3>Execution Results</h3>
+
+                        <p>
+                            Operation responses, command output, and verification.
+                        </p>
+                    </div>
+                </div>
+
+            </div>
+
+            <div id="out">
+                <em>Awaiting network operation...</em>
+            </div>
+
+        </section>
+
+    </div>
+</main>
+
+<!-- =====================================================
+     BULK CONFIGURATION CONFIRMATION MODAL
+===================================================== -->
+
+<div class="modal-overlay" id="bulk-confirm-modal">
+
+    <div class="confirm-modal">
+
+        <button type="button"
+                class="modal-close"
+                onclick="closeBulkConfirm(false)">
+            &times;
+        </button>
+
+        <div class="modal-heading">
+
+            <div class="modal-icon">
+                <i class="fas fa-sliders-h"></i>
+            </div>
+
+            <div>
+                <h2>Execute Bulk Configuration?</h2>
+
+                <p>
+                    Review your configuration before applying changes.
+                </p>
+            </div>
+
+        </div>
+
+        <div class="modal-summary">
+
+            <div class="summary-item">
+
+                <div class="summary-icon">
+                    <i class="fas fa-server"></i>
+                </div>
+
+                <div>
+                    <span class="summary-label">
+                        Selected Devices
+                    </span>
+
+                    <strong id="confirm-device-count">0</strong>
+                </div>
+
+            </div>
+
+            <div class="summary-divider"></div>
+
+            <div class="summary-item">
+
+                <div class="summary-icon">
+                    <i class="fas fa-network-wired"></i>
+                </div>
+
+                <div>
+                    <span class="summary-label">
+                        Selected Interfaces
+                    </span>
+
+                    <strong id="confirm-interface-count">0</strong>
+                </div>
+
+            </div>
+
+        </div>
+
+        <div class="modal-notice">
+
+            <i class="fas fa-info-circle"></i>
+
+            <span>
+                This operation will apply the selected interface settings
+                across your selected network devices.
+            </span>
+
+        </div>
+
+        <div class="modal-actions">
+
+            <button type="button"
+                    class="modal-cancel"
+                    onclick="closeBulkConfirm(false)">
+                Cancel
+            </button>
+
+            <button type="button"
+                    class="modal-execute"
+                    onclick="closeBulkConfirm(true)">
+                <i class="fas fa-check"></i>
+                Execute Configuration
+            </button>
+
+        </div>
+
+    </div>
+
+</div>
+
+</body>
+</html>

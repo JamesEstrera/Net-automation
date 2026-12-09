@@ -1,0 +1,11 @@
+Building configuration...
+
+Current configuration:
+!
+frr version 10.7.1_git
+frr defaults traditional
+hostname sw1
+domainname localdomain
+log syslog informational
+!
+end

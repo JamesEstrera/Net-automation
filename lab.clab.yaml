@@ -1,0 +1,24 @@
+name: netauto-lab
+
+topology:
+  nodes:
+    r1:
+      kind: linux
+      image: quay.io/frrouting/frr:containerlab-10.7.1
+      binds:
+        - ./configs/r1:/etc/frr
+    r2:
+      kind: linux
+      image: quay.io/frrouting/frr:containerlab-10.7.1
+      binds:
+        - ./configs/r2:/etc/frr
+    sw1:
+      kind: linux
+      image: quay.io/frrouting/frr:containerlab-10.7.1
+      binds:
+        - ./configs/sw1:/etc/frr
+
+  links:
+    - endpoints: ["r1:eth1", "sw1:eth1"]
+    - endpoints: ["r2:eth1", "sw1:eth2"]
+    - endpoints: ["r1:eth2", "r2:eth2"]

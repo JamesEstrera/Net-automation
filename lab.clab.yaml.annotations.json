@@ -1,0 +1,48 @@
+{
+  "freeTextAnnotations": [],
+  "freeShapeAnnotations": [],
+  "trafficRateAnnotations": [],
+  "scriptButtonAnnotations": [],
+  "groupStyleAnnotations": [],
+  "networkNodeAnnotations": [],
+  "nodeAnnotations": [
+    {
+      "id": "r1",
+      "position": {
+        "x": 360,
+        "y": 300
+      },
+      "geoCoordinates": {
+        "lat": 7.076983,
+        "lng": 125.616239
+      }
+    },
+    {
+      "id": "r2",
+      "position": {
+        "x": 440,
+        "y": 420
+      },
+      "geoCoordinates": {
+        "lat": 30.047926,
+        "lng": 112.269065
+      }
+    },
+    {
+      "id": "sw1",
+      "position": {
+        "x": 540,
+        "y": 320
+      },
+      "geoCoordinates": {
+        "lat": 12.895647,
+        "lng": 77.626221
+      }
+    }
+  ],
+  "edgeAnnotations": [],
+  "aliasEndpointAnnotations": [],
+  "viewerSettings": {
+    "nodeStyle": "boxed"
+  }
+}
