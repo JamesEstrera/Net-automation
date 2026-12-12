@@ -1,23 +1,48 @@
-- name: R1
-  device_type: linux
-  host: 172.20.20.2
-  username: admin
-  password: admin
-  secret: admin
-  port: 22
 
-- name: R2
-  device_type: linux
-  host: 172.20.20.3
-  username: admin
-  password: admin
-  secret: admin
-  port: 22
 
-- name: SW1
-  device_type: linux
-  host: 172.20.20.4
-  username: admin
-  password: admin
-  secret: admin
-  port: 22
+settings:
+  containerlab_name: netauto-lab     
+  backup_dir: backups                
+  monitoring_cache_seconds: 3      
+  debug_timing: false                
+  ssh:
+    conn_timeout: 20
+    auth_timeout: 20
+    banner_timeout: 30
+    read_timeout: 60
+    keepalive: 20                    
+    use_send_config_set: true     
+
+
+peer_links:
+  - ["R1:eth1", "SW1:eth1"]
+  - ["R2:eth1", "SW1:eth2"]
+  - ["R1:eth2", "R2:eth2"]
+
+devices:
+  - name: R1
+    role: FRR Router                 
+    device_type: linux
+    host: 172.20.20.2
+    username: admin
+    password: admin
+    secret: admin
+    port: 22
+
+  - name: R2
+    role: FRR Router
+    device_type: linux
+    host: 172.20.20.3
+    username: admin
+    password: admin
+    secret: admin
+    port: 22
+
+  - name: SW1
+    role: FRR Switch
+    device_type: linux
+    host: 172.20.20.4
+    username: admin
+    password: admin
+    secret: admin
+    port: 22

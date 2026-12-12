@@ -136,7 +136,7 @@ def run_bulk_interface_config(data, inventory):
                     f"{device_name} {iface}: State must be up or down."
                 )
 
-    if validation_errors:
+    if validation_errors :
         return jsonify({
             "success": False,
             "message": "Please correct the configuration errors.",
@@ -348,6 +348,7 @@ def run_operation():
         "read_interfaces": crud.read_interfaces,
         "read_routes": crud.read_routes,
         "backup": crud.backup_config,
+        "read_ospf_status": crud.read_ospf_status,
 
         # UPDATE
         "update_desc": crud.update_description,

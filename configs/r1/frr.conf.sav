@@ -4,19 +4,17 @@ hostname r1
 domainname localdomain
 log syslog informational
 !
-ip route 192.168.10.0/24 blackhole
-!
-interface Loopback88
- ip address 10.99.99.99/32
-exit
-!
-interface Loopback99
- ip address 172.0.0.1/32
+interface Loopback1
+ ip address 198.168.1.2/32
 exit
 !
 interface eth1
  description web-ui-change
- shutdown
+ ip address 10.0.1.2/24
+exit
+!
+interface eth2
+ ip address 10.0.0.1/24
 exit
 !
 router ospf

@@ -528,10 +528,11 @@ function devHtml() {
         return "<span class='err'>No devices found in devices.yaml.</span>";
     }
 
-    return DEVICES.map(name => `
-        <label>
-            <input type="checkbox" class="dev" value="${escapeHTML(name)}">
-            ${escapeHTML(name)}
+    return DEVICES.map((name, index) => `
+        <label class="device-option">
+            <input type="checkbox" class="dev" value="${escapeHTML(name)}" ${index === 0 ? "checked" : ""}>
+            <span class="device-option-name">${escapeHTML(name)}</span>
+            <span class="device-option-mark">TARGET</span>
         </label>
     `).join("");
 }
@@ -543,11 +544,11 @@ function selectedDevices() {
         ...document.querySelectorAll(".dev:checked")
     ].map(input => input.value);
 
-    document.getElementById("device-count").textContent =
-        `${selected.length} selected`;
+    const count = document.getElementById("device-count");
+    if (count) count.textContent = `${selected.length} selected`;
 
-    document.getElementById("stat-selected").textContent =
-        selected.length;
+    const statSelected = document.getElementById("stat-selected");
+    if (statSelected) statSelected.textContent = selected.length;
 
     return selected;
 }
@@ -557,7 +558,8 @@ document.getElementById("devs").addEventListener(
     selectedDevices
 );
 
-document.getElementById("stat-devices").textContent = DEVICES.length;
+const deviceStat = document.getElementById("stat-devices");
+if (deviceStat) deviceStat.textContent = DEVICES.length;
 
 /* =========================================================
    05. CONFIRMATION
@@ -689,9 +691,12 @@ function renderInterfaces(results) {
 ========================================================= */
 
 function updateStatistics(interfaces) {
+    const upElement = document.getElementById("stat-up");
+    const downElement = document.getElementById("stat-down");
+
     if (!Array.isArray(interfaces)) {
-        document.getElementById("stat-up").textContent = "--";
-        document.getElementById("stat-down").textContent = "--";
+        if (upElement) upElement.textContent = "--";
+        if (downElement) downElement.textContent = "--";
         return;
     }
 
@@ -703,8 +708,8 @@ function updateStatistics(interfaces) {
         item => String(item.operational_state).toUpperCase() === "DOWN"
     ).length;
 
-    document.getElementById("stat-up").textContent = up;
-    document.getElementById("stat-down").textContent = down;
+    if (upElement) upElement.textContent = up;
+    if (downElement) downElement.textContent = down;
 }
 
 /* =========================================================
@@ -830,6 +835,104 @@ async function refreshInterfaceMonitoring(devices) {
     return interfaceMonitoringPromise;
 }
 
+
+/* =========================================================
+   INPUT VALIDATION — FRONTEND GUARD
+   Backend validation remains authoritative.
+========================================================= */
+
+function isIPv4(value) {
+    const parts = String(value || "").trim().split(".");
+    return parts.length === 4 && parts.every(part =>
+        /^\d{1,3}$/.test(part) && Number(part) >= 0 && Number(part) <= 255
+    );
+}
+
+function isIPv4Interface(value) {
+    const parts = String(value || "").trim().split("/");
+    if (parts.length > 2 || !isIPv4(parts[0])) return false;
+    if (parts.length === 1) return true;
+    return /^\d{1,2}$/.test(parts[1]) &&
+        Number(parts[1]) >= 0 && Number(parts[1]) <= 32;
+}
+
+function isIPv4Network(value) {
+    const parts = String(value || "").trim().split("/");
+    return parts.length === 2 &&
+        isIPv4(parts[0]) &&
+        /^\d{1,2}$/.test(parts[1]) &&
+        Number(parts[1]) >= 0 && Number(parts[1]) <= 32;
+}
+
+function isOspfArea(value) {
+    const area = String(value || "").trim();
+    if (/^\d+$/.test(area)) {
+        return Number(area) >= 0 && Number(area) <= 4294967295;
+    }
+    return isIPv4(area);
+}
+
+function validateOperationInput(op, args) {
+    const iface = args.iface;
+    const loopbackId = args.id;
+    const network = args.net;
+    const area = args.area;
+    const ip = args.ip;
+    const hop = args.hop;
+
+    if (["create_loopback", "delete_loopback"].includes(op)) {
+        if (!/^\d{1,5}$/.test(String(loopbackId || "")) ||
+            Number(loopbackId) > 99999) {
+            return "Loopback ID must contain numbers only.";
+        }
+    }
+
+    if (["create_loopback", "update_ip"].includes(op)) {
+        if (!isIPv4Interface(ip)) {
+            return "Enter a valid IPv4 address with an optional prefix (example: 10.10.88.2/32).";
+        }
+    }
+
+    if (["create_route", "delete_route", "create_ospf_network", "delete_ospf_network"].includes(op)) {
+        if (!isIPv4Network(network)) {
+            return "Enter a valid IPv4 network in CIDR format (example: 10.0.0.0/24).";
+        }
+    }
+
+    if (["create_ospf_network", "delete_ospf_network"].includes(op)) {
+        if (!isOspfArea(area)) {
+            return "Enter a valid OSPF area (numeric ID or IPv4 dotted format).";
+        }
+    }
+
+    if (["create_route", "delete_route"].includes(op)) {
+        if (String(hop || "").toLowerCase() !== "blackhole" && !isIPv4(hop)) {
+            return "Next hop must be a valid IPv4 address or blackhole.";
+        }
+    }
+
+    if (["update_desc", "update_state", "update_ip", "update_peer_link_state"].includes(op)) {
+        if (!/^[A-Za-z0-9/_.:-]{1,64}$/.test(String(iface || ""))) {
+            return "Enter a valid interface name.";
+        }
+    }
+
+    if (["update_state", "update_peer_link_state"].includes(op)) {
+        if (!["up", "down"].includes(String(args.state || "").toLowerCase())) {
+            return "Interface state must be UP or DOWN.";
+        }
+    }
+
+    if (op === "update_desc") {
+        const description = String(args.desc || "").trim();
+        if (!description || description.length > 80 || /[\r\n<>]/.test(description)) {
+            return "Description is required, must be 1–80 characters, and cannot contain line breaks or angle brackets.";
+        }
+    }
+
+    return null;
+}
+
 /* =========================================================
    11. RUN NETWORK OPERATION
 ========================================================= */
@@ -837,6 +940,12 @@ async function refreshInterfaceMonitoring(devices) {
 async function run(op, args = {}) {
     const selected = selectedDevices();
     const output = document.getElementById("out");
+
+    const validationError = validateOperationInput(op, args);
+    if (validationError) {
+        output.innerHTML = `<div class="validation-message"><strong>Validation error</strong><span>${escapeHTML(validationError)}</span><small>No configuration was sent to the router.</small></div>`;
+        return;
+    }
 
     if (!selected.length) {
         output.innerHTML = `
@@ -880,6 +989,10 @@ async function run(op, args = {}) {
 
         renderResults(data);
 
+        if (op === "read_ospf_status") {
+          renderOspfMonitoring(data);
+        }
+
         if (op === "read_interfaces") {
             renderInterfaces(data);
         }
@@ -918,540 +1031,290 @@ async function run(op, args = {}) {
 }
 
 /* =========================================================
-   12. BULK INTERFACE CONFIGURATION
+   OSPF MONITORING RENDERING
 ========================================================= */
 
-let bulkDeviceCounter = 0;
+function renderOspfMonitoring(results) {
 
-function getBulkDeviceNames() {
-    return [
-        ...document.querySelectorAll(".bulk-device-card")
-    ].map(card => card.dataset.device);
-}
-
-function updateBulkSummary() {
-    const cards = [
-        ...document.querySelectorAll(".bulk-device-card")
-    ];
-
-    const totalInterfaces = cards.reduce((total, card) => {
-        return total + card.querySelectorAll(
-            ".bulk-interface-row"
-        ).length;
-    }, 0);
-
-    document.getElementById("bulk-device-count").textContent =
-        `${cards.length} devices`;
-
-    document.getElementById("bulk-total-devices").textContent =
-        `${cards.length} DEVICES`;
-
-    document.getElementById("bulk-total-interfaces").textContent =
-        `${totalInterfaces} INTERFACES`;
-
-    const empty = document.getElementById("bulk-empty");
-
-    if (empty) {
-        empty.style.display = cards.length ? "none" : "block";
-    }
-}
-
-function getAvailableBulkDevices() {
-    const alreadyAdded = getBulkDeviceNames();
-
-    return DEVICES.filter(device =>
-        !alreadyAdded.includes(device)
-    );
-}
-
-function addBulkDevice() {
-    const available = getAvailableBulkDevices();
-
-    if (!available.length) {
-        alert("All available devices have already been added.");
-        return;
-    }
-
-    const device = available[0];
-    const cardId = `bulk-device-${bulkDeviceCounter++}`;
-
-    const card = document.createElement("div");
-
-    card.className = "bulk-device-card";
-    card.dataset.device = device;
-    card.id = cardId;
-
-    card.innerHTML = `
-        <div class="bulk-device-header">
-
-            <div class="bulk-device-identity">
-                <div class="bulk-device-icon">◈</div>
-
-                <div>
-                    <div class="bulk-device-name">
-                        ${escapeHTML(device)}
-                    </div>
-
-                    <div class="bulk-device-subtitle">
-                        DEVICE CONFIGURATION
-                    </div>
-                </div>
-            </div>
-
-            <button type="button"
-                class="bulk-remove-device"
-                onclick="removeBulkDevice('${cardId}')">
-                Remove Device
-            </button>
-        </div>
-
-        <div class="bulk-interface-list"
-             id="${cardId}-interfaces">
-        </div>
-
-        <div class="bulk-device-actions">
-            <small>
-                Add one or more interfaces for this device.
-            </small>
-
-            <button type="button"
-                class="btn btn-secondary"
-                onclick="addBulkInterface('${cardId}')">
-                + Add Interface
-            </button>
-        </div>
-    `;
-
-    document.getElementById("bulk-device-list").appendChild(card);
-
-    addBulkInterface(cardId);
-    updateBulkSummary();
-}
-
-function removeBulkDevice(cardId) {
-    const card = document.getElementById(cardId);
-
-    if (!card) return;
-
-    card.remove();
-    updateBulkSummary();
-}
-
-function addBulkInterface(cardId) {
     const container = document.getElementById(
-        `${cardId}-interfaces`
+        "ospf-monitoring-results"
     );
 
     if (!container) return;
 
-    const row = document.createElement("div");
+    if (!Array.isArray(results) || !results.length) {
 
-    row.className = "bulk-interface-row";
-
-    row.innerHTML = `
-        <div class="form-group">
-            <label class="field-label">
-                Interface Name
-            </label>
-
-            <input
-                type="text"
-                class="bulk-interface-name"
-                placeholder="e.g. eth1"
-                value="eth1"
-            >
-        </div>
-
-        <div class="form-group">
-            <label class="field-label">
-                Control Type
-            </label>
-
-            <select class="bulk-interface-control">
-                <option value="administrative">
-                    Administrative State
-                </option>
-
-                <option value="peer">
-                    Peer Link Control
-                </option>
-            </select>
-        </div>
-
-        <div class="form-group">
-            <label class="field-label">
-                Desired State
-            </label>
-
-            <select class="bulk-interface-state">
-                <option value="up">UP</option>
-                <option value="down">DOWN</option>
-            </select>
-        </div>
-
-        <button type="button"
-            class="bulk-remove-interface"
-            title="Remove interface"
-            onclick="this.closest('.bulk-interface-row').remove(); updateBulkSummary();">
-            ×
-        </button>
-    `;
-
-    container.appendChild(row);
-    updateBulkSummary();
-}
-
-function collectBulkConfigurations() {
-    const cards = [
-        ...document.querySelectorAll(".bulk-device-card")
-    ];
-
-    const configurations = [];
-
-    for (const card of cards) {
-        const device = card.dataset.device;
-
-        const rows = [
-            ...card.querySelectorAll(".bulk-interface-row")
-        ];
-
-        if (!rows.length) {
-            throw new Error(
-                `${device} must have at least one interface.`
-            );
-        }
-
-        const interfaces = [];
-
-        for (const row of rows) {
-            const iface = row.querySelector(
-                ".bulk-interface-name"
-            ).value.trim();
-
-            const control = row.querySelector(
-                ".bulk-interface-control"
-            ).value;
-
-            const state = row.querySelector(
-                ".bulk-interface-state"
-            ).value;
-
-            if (!iface) {
-                throw new Error(
-                    `Please enter an interface name for ${device}.`
-                );
-            }
-
-            interfaces.push({
-                iface,
-                control,
-                state
-            });
-        }
-
-        configurations.push({
-            device,
-            interfaces
-        });
-    }
-
-    if (!configurations.length) {
-        throw new Error(
-            "Please add at least one device before executing."
-        );
-    }
-
-    return configurations;
-}
-
-/* =========================================
-   BULK RESULT RENDERING
-========================================= */
-
-function renderBulkResults(data) {
-    const output = document.getElementById("out");
-
-    let deviceResults = [];
-
-    if (Array.isArray(data)) {
-        deviceResults = data;
-    } else if (Array.isArray(data?.devices)) {
-        deviceResults = data.devices;
-    } else if (Array.isArray(data?.results)) {
-        deviceResults = data.results;
-    } else if (Array.isArray(data?.device_results)) {
-        deviceResults = data.device_results;
-    }
-
-    const overallSuccess = Boolean(
-        data?.success ??
-        (
-            deviceResults.length > 0 &&
-            deviceResults.every(device => device.success)
-        )
-    );
-
-    let html = `
-        <div class="bulk-overall-status ${overallSuccess ? "success" : "failure"}">
-            ${overallSuccess
-                ? "✓ Bulk configuration completed successfully."
-                : "⚠ Bulk configuration completed with errors or failures."}
-        </div>
-    `;
-
-    if (!deviceResults.length) {
-        html += `
-            <div class="err">
-                ${escapeHTML(
-                    data?.message ||
-                    "The server did not return individual device results."
-                )}
+        container.innerHTML = `
+            <div class="monitoring-empty">
+                No OSPF information was returned.
             </div>
         `;
 
-        output.innerHTML = html;
         return;
     }
 
-    html += deviceResults.map(device => {
-        const deviceName =
-            device.device ||
-            device.name ||
-            "Unknown Device";
+    container.innerHTML = results.map(result => {
 
-        const deviceSuccess = Boolean(device.success);
+        const networks = Array.isArray(result.ospf_networks)
+            ? result.ospf_networks
+            : [];
 
-        const interfaceResults =
-            device.interfaces ||
-            device.interface_results ||
-            device.results ||
-            [];
+        const neighbors = Array.isArray(result.neighbors)
+            ? result.neighbors
+            : [];
 
-        let interfaceHTML = "";
+        const routes = Array.isArray(result.learned_routes)
+            ? result.learned_routes
+            : [];
 
-        if (Array.isArray(interfaceResults)) {
-            interfaceHTML = interfaceResults.map(item => {
-                const success = Boolean(item.success);
+        const configured = Boolean(result.ospf_configured);
 
-                const interfaceName =
-                    item.interface ||
-                    item.iface ||
-                    item.name ||
-                    "Unknown Interface";
+        const fullNeighbors = neighbors.filter(neighbor =>
+            String(neighbor.state || "")
+                .toLowerCase()
+                .startsWith("full")
+        );
 
-                const control = item.control
-                    ? ` · ${escapeHTML(item.control)}`
-                    : "";
+        const statusClass = result.success
+            ? configured ? "ospf-status-active" : "ospf-status-inactive"
+            : "ospf-status-error";
 
-                const message =
-                    item.message ||
-                    item.error ||
-                    (success
-                        ? "Configuration applied."
-                        : "Configuration failed.");
-
-                return `
-                    <div class="bulk-result-interface">
-                        <span>
-                            ${escapeHTML(interfaceName)}
-                            ${control}
-                            <br>
-
-                            <span style="color:var(--muted)">
-                                ${escapeHTML(message)}
-                            </span>
-                        </span>
-
-                        <span class="${success ? "bulk-result-success" : "bulk-result-error"}">
-                            ${success ? "SUCCESS" : "FAILED"}
-                        </span>
-                    </div>
-                `;
-            }).join("");
-        }
+        const statusText = !result.success
+            ? "UNAVAILABLE"
+            : configured
+                ? "CONFIGURED"
+                : "NOT CONFIGURED";
 
         return `
-            <div class="bulk-result-device">
-                <div class="bulk-result-heading ${deviceSuccess ? "ok" : "err"}">
-                    ${deviceSuccess ? "✓" : "✕"}
-                    ${escapeHTML(deviceName)}
-                    — ${deviceSuccess ? "Completed" : "Failed"}
+
+            <article class="ospf-device-card">
+
+                <div class="ospf-device-header">
+
+                    <div>
+                        <h3>
+                            ${escapeHTML(result.device || "Unknown Device")}
+                        </h3>
+
+                        <span class="ospf-status ${statusClass}">
+                            ${statusText}
+                        </span>
+                    </div>
+
+                    <div class="ospf-device-message">
+                        ${escapeHTML(result.message || "")}
+                    </div>
+
                 </div>
 
-                ${device.message ? `
-                    <div style="color:var(--muted);font-size:9px;margin-bottom:8px">
-                        ${escapeHTML(device.message)}
+                ${!result.success ? `
+                    <div class="monitoring-empty">
+                        ${escapeHTML(result.message || "Unable to retrieve OSPF information.")}
                     </div>
-                ` : ""}
+                ` : `
 
-                ${interfaceHTML || `
-                    <div style="color:var(--muted);font-size:9px">
-                        ${deviceSuccess
-                            ? "Device operation completed. No individual interface details were returned."
-                            : "No individual interface results were returned."}
+                    <!-- OSPF SUMMARY -->
+
+                    <div class="ospf-summary-grid">
+
+                        <div class="ospf-summary-item">
+
+                            <span>NETWORK STATEMENTS</span>
+
+                            <strong>${networks.length}</strong>
+
+                        </div>
+
+                        <div class="ospf-summary-item">
+
+                            <span>OSPF NEIGHBORS</span>
+
+                            <strong>${neighbors.length}</strong>
+
+                        </div>
+
+                        <div class="ospf-summary-item">
+
+                            <span>FULL ADJACENCIES</span>
+
+                            <strong>${fullNeighbors.length}</strong>
+
+                        </div>
+
+                        <div class="ospf-summary-item">
+
+                            <span>LEARNED ROUTES</span>
+
+                            <strong>${routes.length}</strong>
+
+                        </div>
+
                     </div>
+
+                    <!-- CONFIGURATION -->
+
+                    <div class="ospf-section">
+
+                        <h4>OSPF Configuration</h4>
+
+                        ${networks.length ? `
+                            <div class="ospf-network-list">
+
+                                ${networks.map(network => `
+                                    <div class="ospf-network-item">
+                                        <code>${escapeHTML(network)}</code>
+                                    </div>
+                                `).join("")}
+
+                            </div>
+                        ` : `
+                            <div class="monitoring-empty">
+                                No OSPF network statements found.
+                            </div>
+                        `}
+
+                    </div>
+
+                    <!-- NEIGHBORS -->
+
+                    <div class="ospf-section">
+
+                        <h4>OSPF Neighbor Adjacency</h4>
+
+                        ${neighbors.length ? `
+
+                            <div class="table-wrap">
+
+                                <table class="interface-table">
+
+                                    <thead>
+                                        <tr>
+                                            <th>Neighbor ID</th>
+                                            <th>State</th>
+                                            <th>Address</th>
+                                            <th>Interface</th>
+                                            <th>Uptime</th>
+                                        </tr>
+                                    </thead>
+
+                                    <tbody>
+
+                                        ${neighbors.map(neighbor => {
+
+                                            const full = String(
+                                                neighbor.state || ""
+                                            ).toLowerCase().startsWith("full");
+
+                                            return `
+                                                <tr>
+
+                                                    <td class="interface-name">
+                                                        ${escapeHTML(neighbor.neighbor_id)}
+                                                    </td>
+
+                                                    <td>
+                                                        ${stateBadge(
+                                                            full ? "UP" : "DOWN"
+                                                        )}
+
+                                                        <span class="ospf-neighbor-state">
+                                                            ${escapeHTML(neighbor.state)}
+                                                        </span>
+                                                    </td>
+
+                                                    <td>
+                                                        ${escapeHTML(neighbor.address)}
+                                                    </td>
+
+                                                    <td>
+                                                        ${escapeHTML(neighbor.interface)}
+                                                    </td>
+
+                                                    <td>
+                                                        ${escapeHTML(neighbor.uptime)}
+                                                    </td>
+
+                                                </tr>
+                                            `;
+
+                                        }).join("")}
+
+                                    </tbody>
+
+                                </table>
+
+                            </div>
+
+                        ` : `
+
+                            <div class="monitoring-empty">
+                                No OSPF neighbors detected.
+                            </div>
+
+                        `}
+
+                    </div>
+
+                    <!-- LEARNED ROUTES -->
+
+                    <div class="ospf-section">
+
+                        <h4>Dynamically Learned OSPF Routes</h4>
+
+                        ${routes.length ? `
+
+                            <div class="ospf-route-list">
+
+                                ${routes.map(route => `
+                                    <pre>${escapeHTML(route)}</pre>
+                                `).join("")}
+
+                            </div>
+
+                        ` : `
+
+                            <div class="monitoring-empty">
+                                No OSPF-learned routes currently present.
+                            </div>
+
+                        `}
+
+                    </div>
+
+                    <div class="ospf-explanation">
+
+                        <strong>How to interpret this result:</strong>
+
+                        <p>
+                            A configured OSPF network means the router
+                            has an OSPF network statement.
+                        </p>
+
+                        <p>
+                            A FULL neighbor means the router has
+                            established an OSPF adjacency.
+                        </p>
+
+                        <p>
+                            An OSPF route means the routing table
+                            contains a route learned through OSPF.
+                        </p>
+
+                    </div>
+
                 `}
-            </div>
+
+            </article>
+
         `;
+
     }).join("");
-
-    output.innerHTML = html;
 }
-
-/* =========================================
-   EXECUTE BULK CONFIGURATION
-========================================= */
-
-async function executeBulkConfiguration() {
-    const output = document.getElementById("out");
-
-    const executeButton = document.getElementById(
-        "bulk-execute-button"
-    );
-
-    let configurations;
-
-    try {
-        configurations = collectBulkConfigurations();
-    } catch (error) {
-        alert(error.message);
-        return;
-    }
-
-    const totalInterfaces = configurations.reduce(
-        (total, item) => total + item.interfaces.length,
-        0
-    );
-
-    // Use the custom confirmation modal from index.html.
-    const confirmed = await showBulkConfirm(
-        configurations.length,
-        totalInterfaces
-    );
-
-    if (!confirmed) return;
-
-    executeButton.disabled = true;
-    executeButton.textContent = "Executing...";
-
-    output.innerHTML = `
-        <em>
-            Executing bulk configuration across
-            ${configurations.length} devices...
-        </em>
-    `;
-
-    const affectedDevices = configurations.map(
-        item => item.device
-    );
-
-    try {
-        const response = await fetch("/run", {
-            method: "POST",
-
-            headers: {
-                "Content-Type": "application/json"
-            },
-
-            body: JSON.stringify({
-                op: "bulk_interface_config",
-                configurations: configurations
-            })
-        });
-
-        const data = await response.json();
-
-        if (!response.ok) {
-            throw new Error(
-                data.message ||
-                `Server error: ${response.status}`
-            );
-        }
-
-        renderBulkResults(data);
-
-        // Refresh interface monitoring after bulk execution.
-        await refreshInterfaceMonitoring(affectedDevices);
-
-    } catch (error) {
-        console.error("Bulk configuration error:", error);
-
-        output.innerHTML = `
-            <div class="bulk-overall-status failure">
-                ✕ Bulk configuration request failed.
-            </div>
-
-            <span class="err">
-                ${escapeHTML(error.message)}
-            </span>
-        `;
-
-    } finally {
-        executeButton.disabled = false;
-
-        executeButton.textContent =
-            "⇧ Execute All Configurations";
-    }
-}
-
-/* =========================================
-   BULK CONFIRMATION MODAL LOGIC
-========================================= */
-
-let bulkConfirmResolver = null;
-
-function showBulkConfirm(deviceCount, interfaceCount) {
-    document.getElementById("confirm-device-count").textContent =
-        deviceCount;
-
-    document.getElementById("confirm-interface-count").textContent =
-        interfaceCount;
-
-    const modal = document.getElementById("bulk-confirm-modal");
-
-    modal.classList.add("active");
-
-    return new Promise(resolve => {
-        bulkConfirmResolver = resolve;
-    });
-}
-
-function closeBulkConfirm(confirmed) {
-    const modal = document.getElementById("bulk-confirm-modal");
-
-    modal.classList.remove("active");
-
-    if (bulkConfirmResolver) {
-        bulkConfirmResolver(confirmed);
-        bulkConfirmResolver = null;
-    }
-}
-
-// Close when clicking outside the modal.
-const bulkConfirmModal = document.getElementById("bulk-confirm-modal");
-
-if (bulkConfirmModal) {
-    bulkConfirmModal.addEventListener("click", function(event) {
-        if (event.target === this) {
-            closeBulkConfirm(false);
-        }
-    });
-}
-
-// Close when pressing Escape.
-document.addEventListener("keydown", function(event) {
-    if (event.key === "Escape") {
-        const modal = document.getElementById("bulk-confirm-modal");
-
-        if (modal && modal.classList.contains("active")) {
-            closeBulkConfirm(false);
-        }
-    }
-});
 
 /* =========================================================
-   END BULK INTERFACE CONFIGURATION
+   12. BULK INTERFACE CONFIGURATION
 ========================================================= */
+
 /* =========================================================
    13. MAIN TAB NAVIGATION
 ========================================================= */
@@ -1463,6 +1326,7 @@ function initializeTabs() {
     tabs.forEach(tab => {
         tab.addEventListener("click", () => {
             const target = tab.dataset.tab;
+            activeTab = target;
 
             // Update active navigation button.
             tabs.forEach(item => {
@@ -1479,7 +1343,9 @@ function initializeTabs() {
 
             // Refresh interface information when opening its tab.
             if (target === "interfaces") {
-                refreshInterfaceMonitoring(DEVICES);
+                const targets = selectedDevices();
+                if (targets.length) refreshInterfaceMonitoring(targets);
+                refreshRouterMonitoring();
             }
         });
     });
@@ -1491,10 +1357,8 @@ function initializeTabs() {
 // Initialize navigation tabs.
 initializeTabs();
 
-// Load monitoring data as soon as the page is ready.
-refreshRouterMonitoring();
-refreshInterfaceMonitoring(DEVICES);
-
-// Refresh router resource readings every 1 seconds so the
-// CPU and memory history charts continue to collect samples.
-setInterval(refreshRouterMonitoring, 1000);
+let activeTab = "dashboard";
+selectedDevices();
+setInterval(() => {
+    if (!document.hidden && activeTab === "interfaces") refreshRouterMonitoring();
+}, 5000);

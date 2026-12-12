@@ -4,3 +4,13 @@ hostname r2
 domainname localdomain
 log syslog informational
 !
+ip route 172.20.20.0/24 10.0.0.2
+!
+interface eth2
+ ip address 10.0.0.2/24
+exit
+!
+router ospf
+ network 10.0.0.0/24 area 0
+exit
+!

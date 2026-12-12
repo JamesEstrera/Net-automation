@@ -37,6 +37,8 @@
       "mgmt-ipv6-prefix-length": 64,
       "mac-address": "",
       "labels": {
+        "clab-git-branch": "main",
+        "clab-git-hash": "af7a57a",
         "clab-mgmt-net-bridge": "br-29da64b14d43",
         "clab-node-group": "",
         "clab-node-kind": "linux",
@@ -74,6 +76,8 @@
       "mgmt-ipv6-prefix-length": 64,
       "mac-address": "",
       "labels": {
+        "clab-git-branch": "main",
+        "clab-git-hash": "af7a57a",
         "clab-mgmt-net-bridge": "br-29da64b14d43",
         "clab-node-group": "",
         "clab-node-kind": "linux",
@@ -111,6 +115,8 @@
       "mgmt-ipv6-prefix-length": 64,
       "mac-address": "",
       "labels": {
+        "clab-git-branch": "main",
+        "clab-git-hash": "af7a57a",
         "clab-mgmt-net-bridge": "br-29da64b14d43",
         "clab-node-group": "",
         "clab-node-kind": "linux",
@@ -138,13 +144,13 @@
         "a": {
           "node": "r1",
           "interface": "eth1",
-          "mac": "aa:c1:ab:7a:f0:af",
+          "mac": "aa:c1:ab:5c:ac:05",
           "peer": "z"
         },
         "z": {
           "node": "sw1",
           "interface": "eth1",
-          "mac": "aa:c1:ab:cc:8c:f7",
+          "mac": "aa:c1:ab:d5:11:c9",
           "peer": "a"
         }
       }
@@ -154,13 +160,13 @@
         "a": {
           "node": "r2",
           "interface": "eth1",
-          "mac": "aa:c1:ab:a5:88:94",
+          "mac": "aa:c1:ab:1c:81:29",
           "peer": "z"
         },
         "z": {
           "node": "sw1",
           "interface": "eth2",
-          "mac": "aa:c1:ab:fe:ad:09",
+          "mac": "aa:c1:ab:36:7a:26",
           "peer": "a"
         }
       }
@@ -170,13 +176,13 @@
         "a": {
           "node": "r1",
           "interface": "eth2",
-          "mac": "aa:c1:ab:39:77:36",
+          "mac": "aa:c1:ab:94:57:61",
           "peer": "z"
         },
         "z": {
           "node": "r2",
           "interface": "eth2",
-          "mac": "aa:c1:ab:7b:1c:f0",
+          "mac": "aa:c1:ab:a6:a7:55",
           "peer": "a"
         }
       }
